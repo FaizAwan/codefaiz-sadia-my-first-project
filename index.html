@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Loop of Love | Handmade Crochet</title>
+  <meta name="description" content="Loop of Love - handmade crochet cardigans, bags, flowers and key chains, made with care.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- Animated title cover -->
+  <section class="cover" id="cover" aria-label="Welcome">
+    <div class="cover-items" aria-hidden="true">
+      <span class="float-item item-1">🧥</span>
+      <span class="float-item item-2">👜</span>
+      <span class="float-item item-3">🌸</span>
+      <span class="float-item item-4">🧶</span>
+      <span class="float-item item-5">🔑</span>
+      <span class="float-item item-6">🌼</span>
+    </div>
+    <div class="cover-content">
+      <div class="logo-ball big" aria-hidden="true"></div>
+      <h1 class="cover-title">Loop of Love</h1>
+      <p class="cover-sub">Hand crocheted cardigans, bags, flowers and key chains</p>
+      <a href="#shop" class="btn btn-primary">Explore the Collection</a>
+    </div>
+  </section>
+
+  <!-- Header / Navigation -->
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a href="index.html" class="logo">
+        <span class="logo-ball" aria-hidden="true"></span>
+        <span>Loop of Love</span>
+      </a>
+      <nav class="main-nav" id="mainNav">
+        <a href="#home">Home</a>
+        <a href="#shop">Shop</a>
+        <a href="#about">About</a>
+        <a href="#contact">Contact</a>
+      </nav>
+      <button class="cart-btn" id="cartBtn" aria-label="Open cart">
+        🛒 <span id="cartCount">0</span>
+      </button>
+      <button class="menu-toggle" id="menuToggle" aria-label="Toggle menu">☰</button>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section id="home" class="hero">
+    <div class="container hero-inner">
+      <div class="hero-text">
+        <span class="tag">Handmade with love</span>
+        <h2>Every stitch tells a story.</h2>
+        <p>Cozy cardigans, carry-all bags, blooming flowers and cute key chains, each one crocheted by hand, one loop at a time.</p>
+        <a href="#shop" class="btn btn-primary">Shop Now</a>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <span>🧥</span><span>👜</span><span>🌸</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Shop -->
+  <section id="shop" class="section">
+    <div class="container">
+      <h2 class="section-title">Our Collection</h2>
+      <p class="section-sub">Choose a category, then pick your size and colour.</p>
+
+      <div class="filters" id="filters">
+        <button class="filter-btn active" data-filter="all">All</button>
+        <button class="filter-btn" data-filter="cardigans">Cardigans</button>
+        <button class="filter-btn" data-filter="bags">Bags</button>
+        <button class="filter-btn" data-filter="flowers">Flowers</button>
+        <button class="filter-btn" data-filter="keychains">Key Chains</button>
+      </div>
+
+      <div class="product-grid" id="productGrid"></div>
+    </div>
+  </section>
+
+  <!-- About -->
+  <section id="about" class="section alt">
+    <div class="container about-grid">
+      <div>
+        <h2 class="section-title">Our Story</h2>
+        <p>Loop of Love started at a kitchen table with a single hook and a ball of yarn. Today every cardigan, bag, flower and key chain is still crocheted by hand, using soft, natural yarns.</p>
+        <p>Because each piece is made to order, no two are ever exactly the same, and that is the beauty of it.</p>
+      </div>
+      <ul class="about-points">
+        <li>🌿 Eco-friendly, soft yarns</li>
+        <li>✋ 100% handmade</li>
+        <li>💌 Gift-wrapped with love</li>
+        <li>🔁 Custom colours on request</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- Contact -->
+  <section id="contact" class="section">
+    <div class="container narrow">
+      <h2 class="section-title">Contact Us</h2>
+      <p class="section-sub">Custom order or question? Send us a message.</p>
+      <form id="contactForm" class="contact-form" novalidate>
+        <input type="text" id="name" placeholder="Your name" required>
+        <input type="email" id="email" placeholder="Your email" required>
+        <textarea id="message" rows="5" placeholder="Your message" required></textarea>
+        <button type="submit" class="btn btn-primary">Send Message</button>
+        <p class="form-msg" id="formMsg" role="status"></p>
+      </form>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <p>© <span id="year"></span> Loop of Love. Made with 🧶 and love.</p>
+    <p class="admin-link"><a href="admin.html">Super Admin Login</a></p>
+  </footer>
+
+  <!-- Cart Drawer -->
+  <div class="overlay" id="overlay"></div>
+  <aside class="cart-drawer" id="cartDrawer" aria-label="Shopping cart">
+    <div class="cart-head">
+      <h3>Your Cart</h3>
+      <button id="closeCart" aria-label="Close cart">✕</button>
+    </div>
+    <ul class="cart-items" id="cartItems"></ul>
+    <div class="cart-foot">
+      <p>Total: <strong id="cartTotal">$0.00</strong></p>
+      <button class="btn btn-primary" id="checkoutBtn">Checkout</button>
+      <button class="btn btn-ghost" id="clearCart">Clear cart</button>
+    </div>
+  </aside>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="js/products.js"></script>
+  <script src="js/cart.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

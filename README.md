@@ -1,2 +1,5 @@
-# codefaiz-sadia-my-first-project
-My first project by sadia
+# My first project
+
+Built by **sadia** with CodeFaiz Studio.
+
+Live website: https://codefaiz.smartestdeveloper.tech/sadia/my-first-project/
