@@ -11,6 +11,7 @@ DROP TABLE IF EXISTS order_items;
 DROP TABLE IF EXISTS orders;
 DROP TABLE IF EXISTS products;
 DROP TABLE IF EXISTS categories;
+DROP TABLE IF EXISTS teachers;
 DROP TABLE IF EXISTS admins;
 
 CREATE TABLE admins (
@@ -78,3 +79,20 @@ CREATE TABLE order_items (
   CONSTRAINT fk_order_items_product FOREIGN KEY (product_id)
     REFERENCES products (id) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE teachers (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  full_name VARCHAR(120) NOT NULL,
+  email VARCHAR(150) NOT NULL,
+  phone VARCHAR(30) DEFAULT NULL,
+  subject VARCHAR(100) NOT NULL DEFAULT 'Crochet',
+  status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_teachers_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO teachers (full_name, email, phone, subject, status) VALUES
+  ('Sadia Khan', 'sadia@loveloop.test', '+92 300 1234567', 'Crochet Basics', 'active'),
+  ('Ayesha Noor', 'ayesha@loveloop.test', '+92 301 7654321', 'Granny Squares', 'active');

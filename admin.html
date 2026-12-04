@@ -38,6 +38,7 @@
         <button class="nav-item" data-tab="products">🧶 Products</button>
         <button class="nav-item" data-tab="media">🖼️ Media Library</button>
         <button class="nav-item" data-tab="categories">🏷️ Categories</button>
+        <button class="nav-item" data-tab="teachers">👩‍🏫 Teachers</button>
       </nav>
       <button class="btn btn-ghost btn-block" id="logoutBtn">Log out</button>
     </aside>
@@ -168,6 +169,54 @@
           <p class="form-msg error" id="categoryMsg" role="alert"></p>
           <ul class="cat-list" id="catList"></ul>
         </div>
+      </section>
+
+      <!-- Teachers -->
+      <section class="tab hidden" id="tab-teachers">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>All teachers</h3>
+            <button class="btn btn-primary btn-small" id="newTeacherBtn">+ Add teacher</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Name</th><th>Email</th><th>Phone</th><th>Subject</th><th>Status</th><th>Actions</th></tr>
+              </thead>
+              <tbody id="teacherRows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <form class="panel form-panel hidden" id="teacherForm" novalidate>
+          <h3 id="teacherFormTitle">Add teacher</h3>
+          <input type="hidden" id="tId">
+          <div class="form-grid">
+            <label>Full name
+              <input type="text" id="tName" required>
+            </label>
+            <label>Email
+              <input type="email" id="tEmail" required>
+            </label>
+            <label>Phone
+              <input type="text" id="tPhone">
+            </label>
+            <label>Subject
+              <input type="text" id="tSubject" value="Crochet">
+            </label>
+            <label>Status
+              <select id="tStatus">
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </label>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Save teacher</button>
+            <button type="button" class="btn btn-ghost" id="cancelTeacher">Cancel</button>
+          </div>
+          <p class="form-msg error" id="teacherMsg" role="alert"></p>
+        </form>
       </section>
     </main>
   </div>

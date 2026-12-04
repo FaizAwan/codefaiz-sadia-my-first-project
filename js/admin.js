@@ -14,24 +14,36 @@ document.addEventListener("DOMContentLoaded", () => {
     toast.textContent = text;
     toast.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.remove("show"), 2400);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 2800);
   }
 
-  // Small fetch wrapper that sends cookies and parses JSON errors
+  // Fetch wrapper: sends cookies, sends JSON, and gives readable error messages
   async function api(path, options = {}) {
     const opts = { credentials: "same-origin", ...options };
     if (opts.body && !(opts.body instanceof FormData)) {
       opts.headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
       opts.body = JSON.stringify(opts.body);
     }
-    const res = await fetch(API + path, opts);
+
+    let res;
+    try {
+      res = await fetch(API + path, opts);
+    } catch (err) {
+      throw new Error("Cannot reach the server. Make sure 'npm start' is running and open the site at http://localhost:3000.");
+    }
+
+    // Read the body as text first, so a non-JSON response (HTML error page) does not crash
+    const text = await res.text();
     let data = {};
-    try { data = await res.json(); } catch (e) { /* empty body */ }
+    try { data = text ? JSON.parse(text) : {}; } catch (e) {
+      data = { error: "Server returned an unexpected response (HTTP " + res.status + ")." };
+    }
+
     if (res.status === 401) {
       showLogin();
-      throw new Error(data.error || "Please log in.");
+      throw new Error(data.error || "Please log in again.");
     }
-    if (!res.ok) throw new Error(data.error || "Something went wrong.");
+    if (!res.ok) throw new Error(data.error || ("Request failed (HTTP " + res.status + ")."));
     return data;
   }
 
@@ -44,6 +56,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (bytes < 1024) return bytes + " B";
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
     return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+  }
+
+  // Show an error inside a tab without breaking the page
+  function tabError(el, err, colspan) {
+    el.innerHTML = `<tr><td colspan="${colspan}" class="form-msg error">⚠ ${escapeHtml(err.message)}</td></tr>`;
   }
 
   // ---- Login / logout ----
@@ -85,14 +102,16 @@ document.addEventListener("DOMContentLoaded", () => {
     orders: "Sales Orders",
     products: "Products",
     media: "Media Library",
-    categories: "Categories"
+    categories: "Categories",
+    teachers: "Teachers"
   };
   const loaders = {
     overview: () => loadOverview(),
     orders: () => loadOrders(),
     products: () => loadProducts(),
     media: () => loadMedia(),
-    categories: () => loadCategories()
+    categories: () => loadCategories(),
+    teachers: () => loadTeachers()
   };
 
   document.querySelectorAll(".nav-item").forEach(btn => {
@@ -150,7 +169,7 @@ document.addEventListener("DOMContentLoaded", () => {
           </td>
         </tr>`).join("") ||
         '<tr><td colspan="6" class="muted">No sales orders yet.</td></tr>';
-    } catch (err) { showToast(err.message); }
+    } catch (err) { tabError($("orderRows"), err, 6); }
   }
 
   $("orderRows").addEventListener("change", async (e) => {
@@ -171,12 +190,10 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // ---- Media library ----
-  let mediaCache = [];
-
   async function loadMedia() {
     try {
-      mediaCache = await api("/api/admin/upload");
-      $("mediaGrid").innerHTML = mediaCache.map(m => `
+      const items = await api("/api/admin/upload");
+      $("mediaGrid").innerHTML = items.map(m => `
         <figure class="media-item">
           <img src="${escapeHtml(m.url)}" alt="${escapeHtml(m.name)}" loading="lazy">
           <figcaption>
@@ -189,10 +206,12 @@ document.addEventListener("DOMContentLoaded", () => {
           </div>
         </figure>`).join("") ||
         '<p class="muted">No images yet. Upload some above.</p>';
-    } catch (err) { showToast(err.message); }
+    } catch (err) {
+      $("mediaGrid").innerHTML = `<p class="form-msg error">⚠ ${escapeHtml(err.message)}</p>`;
+    }
   }
 
-  // Upload one or many files with a progress bar (XMLHttpRequest gives upload progress)
+  // Upload one or many files with a progress bar
   function uploadFiles(fileList) {
     const files = Array.from(fileList).filter(f => f.type.startsWith("image/"));
     if (files.length === 0) {
@@ -251,9 +270,7 @@ document.addEventListener("DOMContentLoaded", () => {
       e.preventDefault();
       dropzone.classList.remove("dragging");
     }));
-  dropzone.addEventListener("drop", (e) => {
-    uploadFiles(e.dataTransfer.files);
-  });
+  dropzone.addEventListener("drop", (e) => uploadFiles(e.dataTransfer.files));
 
   $("refreshMedia").addEventListener("click", () => {
     loadMedia();
@@ -342,7 +359,7 @@ document.addEventListener("DOMContentLoaded", () => {
           </div></td>
         </tr>`).join("") ||
         '<tr><td colspan="5" class="muted">No products yet.</td></tr>';
-    } catch (err) { showToast(err.message); }
+    } catch (err) { tabError($("productRows"), err, 5); }
   }
 
   function fillCategorySelect(selectedId) {
@@ -385,7 +402,6 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   $("cancelProduct").addEventListener("click", closeProductForm);
 
-  // Upload the chosen image to the server right away
   $("pFile").addEventListener("change", async () => {
     const file = $("pFile").files[0];
     if (!file) return;
@@ -435,13 +451,95 @@ document.addEventListener("DOMContentLoaded", () => {
     const delBtn = e.target.closest("[data-delete]");
     if (editBtn) {
       const p = productsCache.find(x => x.id === Number(editBtn.dataset.edit));
-      if (p) openProductForm({ ...p, category_id: p.category_id, category: p.category_id });
+      if (p) openProductForm(p);
     }
     if (delBtn && confirm("Delete this product?")) {
       try {
         await api(`/api/admin/products/${delBtn.dataset.delete}`, { method: "DELETE" });
         showToast("Product deleted");
         loadProducts();
+      } catch (err) { showToast(err.message); }
+    }
+  });
+
+  // ---- Teachers ----
+  let teachersCache = [];
+
+  async function loadTeachers() {
+    try {
+      teachersCache = await api("/api/admin/teachers");
+      $("teacherRows").innerHTML = teachersCache.map(t => `
+        <tr>
+          <td><strong>${escapeHtml(t.full_name)}</strong></td>
+          <td>${escapeHtml(t.email)}</td>
+          <td>${escapeHtml(t.phone || "-")}</td>
+          <td><span class="chip">${escapeHtml(t.subject)}</span></td>
+          <td><span class="status ${t.status === "active" ? "status-delivered" : "status-cancelled"}">${t.status}</span></td>
+          <td><div class="row-actions">
+            <button class="icon-btn" data-tedit="${t.id}" title="Edit">✏️</button>
+            <button class="icon-btn" data-tdelete="${t.id}" title="Delete">🗑</button>
+          </div></td>
+        </tr>`).join("") ||
+        '<tr><td colspan="6" class="muted">No teachers yet.</td></tr>';
+    } catch (err) { tabError($("teacherRows"), err, 6); }
+  }
+
+  function openTeacherForm(teacher = null) {
+    $("teacherMsg").textContent = "";
+    $("teacherFormTitle").textContent = teacher ? "Edit teacher" : "Add teacher";
+    $("tId").value = teacher ? teacher.id : "";
+    $("tName").value = teacher ? teacher.full_name : "";
+    $("tEmail").value = teacher ? teacher.email : "";
+    $("tPhone").value = teacher ? (teacher.phone || "") : "";
+    $("tSubject").value = teacher ? teacher.subject : "Crochet";
+    $("tStatus").value = teacher ? teacher.status : "active";
+    $("teacherForm").classList.remove("hidden");
+    $("teacherForm").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function closeTeacherForm() {
+    $("teacherForm").classList.add("hidden");
+    $("teacherForm").reset();
+  }
+
+  $("newTeacherBtn").addEventListener("click", () => openTeacherForm());
+  $("cancelTeacher").addEventListener("click", closeTeacherForm);
+
+  $("teacherForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = {
+      full_name: $("tName").value.trim(),
+      email: $("tEmail").value.trim(),
+      phone: $("tPhone").value.trim(),
+      subject: $("tSubject").value.trim(),
+      status: $("tStatus").value
+    };
+    const id = $("tId").value;
+    try {
+      if (id) {
+        await api(`/api/admin/teachers/${id}`, { method: "PUT", body });
+        showToast("Teacher updated");
+      } else {
+        await api("/api/admin/teachers", { method: "POST", body });
+        showToast("Teacher added");
+      }
+      closeTeacherForm();
+      loadTeachers();
+    } catch (err) { $("teacherMsg").textContent = err.message; }
+  });
+
+  $("teacherRows").addEventListener("click", async (e) => {
+    const editBtn = e.target.closest("[data-tedit]");
+    const delBtn = e.target.closest("[data-tdelete]");
+    if (editBtn) {
+      const t = teachersCache.find(x => x.id === Number(editBtn.dataset.tedit));
+      if (t) openTeacherForm(t);
+    }
+    if (delBtn && confirm("Delete this teacher?")) {
+      try {
+        await api(`/api/admin/teachers/${delBtn.dataset.tdelete}`, { method: "DELETE" });
+        showToast("Teacher deleted");
+        loadTeachers();
       } catch (err) { showToast(err.message); }
     }
   });

@@ -7,6 +7,7 @@ const session = require("express-session");
 const bcrypt = require("bcryptjs");
 const pool = require("./db");
 const uploadRouter = require("./upload");
+const teachersRouter = require("./teachers");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -31,7 +32,7 @@ app.use("/uploads", express.static(path.join(ROOT, "uploads")));
 // Require an admin session for protected routes
 function requireAdmin(req, res, next) {
   if (req.session && req.session.admin) return next();
-  res.status(401).json({ error: "Please log in as admin." });
+  res.status(401).json({ error: "Your session has expired. Please log in again." });
 }
 
 // Create the default admin account if it does not exist yet
@@ -48,7 +49,6 @@ async function ensureAdmin() {
 
 // ---------- Public API ----------
 
-// Health check
 app.get("/api/health", async (req, res) => {
   try {
     await pool.query("SELECT 1");
@@ -58,7 +58,6 @@ app.get("/api/health", async (req, res) => {
   }
 });
 
-// Full catalogue for the shop
 app.get("/api/catalog", async (req, res) => {
   try {
     const [categories] = await pool.query(
@@ -77,7 +76,6 @@ app.get("/api/catalog", async (req, res) => {
   }
 });
 
-// Place an order from the cart
 app.post("/api/orders", async (req, res) => {
   const { name, email, items } = req.body;
   if (!name || !email || !Array.isArray(items) || items.length === 0) {
@@ -128,7 +126,7 @@ app.post("/api/admin/login", async (req, res) => {
     req.session.admin = { id: rows[0].id, username: rows[0].username };
     res.json({ ok: true, username: rows[0].username });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: "Login failed: " + err.message });
   }
 });
 
@@ -168,11 +166,15 @@ app.get("/api/admin/stats", requireAdmin, async (req, res) => {
 // ---------- Admin: categories ----------
 
 app.get("/api/admin/categories", requireAdmin, async (req, res) => {
-  const [rows] = await pool.query(`
-    SELECT c.id, c.slug, c.label, COUNT(p.id) AS productCount
-    FROM categories c LEFT JOIN products p ON p.category_id = c.id
-    GROUP BY c.id, c.slug, c.label ORDER BY c.id`);
-  res.json(rows);
+  try {
+    const [rows] = await pool.query(`
+      SELECT c.id, c.slug, c.label, COUNT(p.id) AS productCount
+      FROM categories c LEFT JOIN products p ON p.category_id = c.id
+      GROUP BY c.id, c.slug, c.label ORDER BY c.id`);
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.post("/api/admin/categories", requireAdmin, async (req, res) => {
@@ -200,12 +202,16 @@ app.delete("/api/admin/categories/:id", requireAdmin, async (req, res) => {
 // ---------- Admin: products ----------
 
 app.get("/api/admin/products", requireAdmin, async (req, res) => {
-  const [rows] = await pool.query(`
-    SELECT p.id, p.name, p.description, p.price, p.emoji, p.image_url AS image,
-           p.background, p.category_id, c.label AS categoryLabel
-    FROM products p JOIN categories c ON c.id = p.category_id
-    ORDER BY p.id DESC`);
-  res.json(rows.map(r => ({ ...r, price: Number(r.price) })));
+  try {
+    const [rows] = await pool.query(`
+      SELECT p.id, p.name, p.description, p.price, p.emoji, p.image_url AS image,
+             p.background, p.category_id, c.label AS categoryLabel
+      FROM products p JOIN categories c ON c.id = p.category_id
+      ORDER BY p.id DESC`);
+    res.json(rows.map(r => ({ ...r, price: Number(r.price) })));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.post("/api/admin/products", requireAdmin, async (req, res) => {
@@ -246,31 +252,42 @@ app.delete("/api/admin/products/:id", requireAdmin, async (req, res) => {
   }
 });
 
+// ---------- Admin: teachers ----------
+app.use("/api/admin/teachers", requireAdmin, teachersRouter);
+
 // ---------- Admin: image upload ----------
 app.use("/api/admin/upload", requireAdmin, uploadRouter);
 
 // ---------- Admin: orders ----------
 
 app.get("/api/admin/orders", requireAdmin, async (req, res) => {
-  const [orders] = await pool.query(
-    "SELECT * FROM orders ORDER BY created_at DESC, id DESC");
-  const [items] = await pool.query("SELECT * FROM order_items ORDER BY id");
-  const result = orders.map(o => ({
-    ...o,
-    total: Number(o.total),
-    items: items.filter(i => i.order_id === o.id).map(i => ({
-      ...i, unit_price: Number(i.unit_price)
-    }))
-  }));
-  res.json(result);
+  try {
+    const [orders] = await pool.query(
+      "SELECT * FROM orders ORDER BY created_at DESC, id DESC");
+    const [items] = await pool.query("SELECT * FROM order_items ORDER BY id");
+    const result = orders.map(o => ({
+      ...o,
+      total: Number(o.total),
+      items: items.filter(i => i.order_id === o.id).map(i => ({
+        ...i, unit_price: Number(i.unit_price)
+      }))
+    }));
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.put("/api/admin/orders/:id/status", requireAdmin, async (req, res) => {
   const allowed = ["pending", "paid", "shipped", "delivered", "cancelled"];
   const { status } = req.body;
   if (!allowed.includes(status)) return res.status(400).json({ error: "Invalid status." });
-  await pool.query("UPDATE orders SET status = ? WHERE id = ?", [status, req.params.id]);
-  res.json({ ok: true });
+  try {
+    await pool.query("UPDATE orders SET status = ? WHERE id = ?", [status, req.params.id]);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // Fallback to the shop home page
