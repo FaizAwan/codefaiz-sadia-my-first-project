@@ -20,7 +20,7 @@
         <button type="submit" class="btn btn-primary btn-block">Sign In</button>
         <p class="form-msg error" id="loginMsg" role="alert"></p>
       </form>
-      <p class="hint">Demo login: <code>admin</code> / <code>loveloop123</code></p>
+      <p class="hint">Default login: <code>admin</code> / <code>loveloop123</code></p>
       <a href="index.html" class="back-link">← Back to shop</a>
     </div>
   </section>
@@ -34,9 +34,9 @@
       </a>
       <nav>
         <button class="nav-item active" data-tab="overview">📊 Overview</button>
+        <button class="nav-item" data-tab="orders">🧾 Sales Orders</button>
         <button class="nav-item" data-tab="products">🧶 Products</button>
         <button class="nav-item" data-tab="categories">🏷️ Categories</button>
-        <button class="nav-item" data-tab="settings">⚙️ Settings</button>
       </nav>
       <button class="btn btn-ghost btn-block" id="logoutBtn">Log out</button>
     </aside>
@@ -53,6 +53,24 @@
         <div class="panel">
           <h3>Products by category</h3>
           <div id="categoryBars"></div>
+        </div>
+      </section>
+
+      <!-- Sales orders -->
+      <section class="tab hidden" id="tab-orders">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>All sales orders</h3>
+            <button class="btn btn-ghost btn-small" id="refreshOrders">Refresh</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Order</th><th>Date</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th></tr>
+              </thead>
+              <tbody id="orderRows"></tbody>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -89,9 +107,14 @@
             <label>Emoji (fallback)
               <input type="text" id="pEmoji" maxlength="4" value="🧶">
             </label>
-            <label class="full">Photo URL
-              <input type="url" id="pImage" placeholder="https://...">
+            <label class="full">Upload product image
+              <input type="file" id="pFile" accept="image/jpeg,image/png,image/webp,image/gif">
             </label>
+            <div class="full preview-wrap">
+              <div class="preview" id="pPreview">No image</div>
+              <input type="hidden" id="pImage">
+              <p class="muted small" id="uploadStatus"></p>
+            </div>
             <label class="full">Description
               <textarea id="pDesc" rows="3"></textarea>
             </label>
@@ -116,24 +139,11 @@
           <ul class="cat-list" id="catList"></ul>
         </div>
       </section>
-
-      <!-- Settings -->
-      <section class="tab hidden" id="tab-settings">
-        <div class="panel">
-          <h3>Store data</h3>
-          <p class="muted">All shop data is saved in this browser. Export a backup or reset to the default catalogue.</p>
-          <div class="form-actions">
-            <button class="btn btn-primary btn-small" id="exportBtn">Export JSON</button>
-            <button class="btn btn-ghost btn-small" id="resetBtn">Reset to defaults</button>
-          </div>
-        </div>
-      </section>
     </main>
   </div>
 
   <div class="toast" id="toast"></div>
 
-  <script src="js/products.js"></script>
   <script src="js/admin.js"></script>
 </body>
 </html>

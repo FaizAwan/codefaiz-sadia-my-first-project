@@ -1,8 +1,6 @@
-// Super Admin panel logic for Loop of Love.
-// Demo login only. For real security, use a server-side login with hashed passwords.
-const ADMIN_USER = "admin";
-const ADMIN_PASS = "loveloop123";
-const SESSION_KEY = "loopOfLoveAdminSession";
+// Super Admin panel. Talks to the Node.js/Express backend API.
+// The site must be served by the server (npm start) for this to work.
+const API = "";
 
 document.addEventListener("DOMContentLoaded", () => {
   const $ = (id) => document.getElementById(id);
@@ -10,51 +8,81 @@ document.addEventListener("DOMContentLoaded", () => {
   const dashboard = $("dashboard");
   const toast = $("toast");
   let toastTimer;
+  let categoriesCache = [];
 
   function showToast(text) {
     toast.textContent = text;
     toast.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.remove("show"), 2200);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 2400);
   }
 
-  // Save the current catalogue to localStorage
-  function saveStore() {
-    localStorage.setItem(STORE_KEY, JSON.stringify({
-      products: PRODUCTS,
-      categories: CATEGORIES
-    }));
+  // Small fetch wrapper that sends cookies and parses JSON errors
+  async function api(path, options = {}) {
+    const opts = { credentials: "same-origin", ...options };
+    if (opts.body && !(opts.body instanceof FormData)) {
+      opts.headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
+      opts.body = JSON.stringify(opts.body);
+    }
+    const res = await fetch(API + path, opts);
+    let data = {};
+    try { data = await res.json(); } catch (e) { /* empty body */ }
+    if (res.status === 401) {
+      showLogin();
+      throw new Error(data.error || "Please log in.");
+    }
+    if (!res.ok) throw new Error(data.error || "Something went wrong.");
+    return data;
+  }
+
+  function money(n) { return "$" + Number(n).toFixed(2); }
+  function escapeHtml(s) {
+    return String(s ?? "").replace(/[&<>"']/g, c =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   }
 
   // ---- Login / logout ----
-  function showDashboard() {
-    loginScreen.classList.add("hidden");
-    dashboard.classList.remove("hidden");
-    renderAll();
+  function showLogin() {
+    dashboard.classList.add("hidden");
+    loginScreen.classList.remove("hidden");
   }
 
-  $("loginForm").addEventListener("submit", (e) => {
+  async function showDashboard() {
+    loginScreen.classList.add("hidden");
+    dashboard.classList.remove("hidden");
+    await refreshCategories();
+    loadOverview();
+  }
+
+  $("loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const user = $("loginUser").value.trim();
-    const pass = $("loginPass").value;
-    if (user === ADMIN_USER && pass === ADMIN_PASS) {
-      sessionStorage.setItem(SESSION_KEY, "1");
-      $("loginMsg").textContent = "";
+    $("loginMsg").textContent = "";
+    try {
+      await api("/api/admin/login", {
+        method: "POST",
+        body: { username: $("loginUser").value.trim(), password: $("loginPass").value }
+      });
+      $("loginPass").value = "";
       showDashboard();
-    } else {
-      $("loginMsg").textContent = "Wrong username or password.";
+    } catch (err) {
+      $("loginMsg").textContent = err.message;
     }
   });
 
-  $("logoutBtn").addEventListener("click", () => {
-    sessionStorage.removeItem(SESSION_KEY);
-    dashboard.classList.add("hidden");
-    loginScreen.classList.remove("hidden");
-    $("loginPass").value = "";
+  $("logoutBtn").addEventListener("click", async () => {
+    await api("/api/admin/logout", { method: "POST" }).catch(() => {});
+    showLogin();
   });
 
   // ---- Tabs ----
-  const titles = { overview: "Overview", products: "Products", categories: "Categories", settings: "Settings" };
+  const titles = { overview: "Overview", orders: "Sales Orders", products: "Products", categories: "Categories" };
+  const loaders = {
+    overview: () => loadOverview(),
+    orders: () => loadOrders(),
+    products: () => loadProducts(),
+    categories: () => loadCategories()
+  };
+
   document.querySelectorAll(".nav-item").forEach(btn => {
     btn.addEventListener("click", () => {
       const tab = btn.dataset.tab;
@@ -62,70 +90,162 @@ document.addEventListener("DOMContentLoaded", () => {
       document.querySelectorAll(".tab").forEach(t =>
         t.classList.toggle("hidden", t.id !== `tab-${tab}`));
       $("pageTitle").textContent = titles[tab];
+      loaders[tab]();
     });
   });
 
   // ---- Overview ----
-  function renderOverview() {
-    const total = PRODUCTS.length;
-    const avg = total ? PRODUCTS.reduce((s, p) => s + Number(p.price), 0) / total : 0;
-    const value = PRODUCTS.reduce((s, p) => s + Number(p.price), 0);
-    $("stats").innerHTML = `
-      <div class="stat-card"><div class="label">Total products</div><div class="value">${total}</div></div>
-      <div class="stat-card"><div class="label">Categories</div><div class="value">${CATEGORIES.length}</div></div>
-      <div class="stat-card"><div class="label">Average price</div><div class="value">$${avg.toFixed(2)}</div></div>
-      <div class="stat-card"><div class="label">Catalogue value</div><div class="value">$${value.toFixed(2)}</div></div>`;
-
-    $("categoryBars").innerHTML = CATEGORIES.map(c => {
-      const count = PRODUCTS.filter(p => p.category === c.id).length;
-      const pct = total ? Math.round((count / total) * 100) : 0;
-      return `
-        <div class="bar-row">
-          <span>${c.label}</span>
-          <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
-          <strong>${count}</strong>
-        </div>`;
-    }).join("") || '<p class="muted">No categories yet.</p>';
+  async function loadOverview() {
+    try {
+      const s = await api("/api/admin/stats");
+      $("stats").innerHTML = `
+        <div class="stat-card"><div class="label">Total products</div><div class="value">${s.products}</div></div>
+        <div class="stat-card"><div class="label">Sales orders</div><div class="value">${s.orders}</div></div>
+        <div class="stat-card"><div class="label">Revenue</div><div class="value">${money(s.revenue)}</div></div>
+        <div class="stat-card"><div class="label">Categories</div><div class="value">${s.categories}</div></div>`;
+      $("categoryBars").innerHTML = s.byCategory.map(c => {
+        const pct = s.products ? Math.round((c.count / s.products) * 100) : 0;
+        return `
+          <div class="bar-row">
+            <span>${escapeHtml(c.label)}</span>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+            <strong>${c.count}</strong>
+          </div>`;
+      }).join("") || '<p class="muted">No categories yet.</p>';
+    } catch (err) { showToast(err.message); }
   }
+
+  // ---- Sales orders ----
+  const STATUSES = ["pending", "paid", "shipped", "delivered", "cancelled"];
+
+  async function loadOrders() {
+    try {
+      const orders = await api("/api/admin/orders");
+      $("orderRows").innerHTML = orders.map(o => `
+        <tr>
+          <td><strong>${escapeHtml(o.order_code)}</strong></td>
+          <td>${new Date(o.created_at).toLocaleString()}</td>
+          <td>${escapeHtml(o.customer_name)}<br><small class="muted">${escapeHtml(o.customer_email)}</small></td>
+          <td><ul class="order-items">${o.items.map(i =>
+            `<li>${i.quantity} × ${escapeHtml(i.product_name)} (${escapeHtml(i.size)}, ${escapeHtml(i.color)})</li>`
+          ).join("")}</ul></td>
+          <td><strong>${money(o.total)}</strong></td>
+          <td>
+            <span class="status status-${o.status}">${o.status}</span><br>
+            <select class="status-select" data-order="${o.id}">
+              ${STATUSES.map(s => `<option value="${s}" ${s === o.status ? "selected" : ""}>${s}</option>`).join("")}
+            </select>
+          </td>
+        </tr>`).join("") ||
+        '<tr><td colspan="6" class="muted">No sales orders yet.</td></tr>';
+    } catch (err) { showToast(err.message); }
+  }
+
+  $("orderRows").addEventListener("change", async (e) => {
+    const sel = e.target.closest(".status-select");
+    if (!sel) return;
+    try {
+      await api(`/api/admin/orders/${sel.dataset.order}/status`, {
+        method: "PUT", body: { status: sel.value }
+      });
+      showToast("Order status updated");
+      loadOrders();
+    } catch (err) { showToast(err.message); }
+  });
+
+  $("refreshOrders").addEventListener("click", () => {
+    loadOrders();
+    showToast("Orders refreshed");
+  });
+
+  // ---- Categories ----
+  async function refreshCategories() {
+    try {
+      categoriesCache = await api("/api/admin/categories");
+    } catch (err) { categoriesCache = []; }
+  }
+
+  async function loadCategories() {
+    await refreshCategories();
+    $("catList").innerHTML = categoriesCache.map(c => `
+      <li>
+        <span><strong>${escapeHtml(c.label)}</strong>
+          <span class="muted">(${c.productCount} products)</span></span>
+        <button class="icon-btn" data-cat-delete="${c.id}" title="Delete">🗑</button>
+      </li>`).join("") || '<li class="muted">No categories yet.</li>';
+  }
+
+  $("categoryForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const label = $("cName").value.trim();
+    if (!label) { $("categoryMsg").textContent = "Please enter a category name."; return; }
+    try {
+      await api("/api/admin/categories", { method: "POST", body: { label } });
+      $("cName").value = "";
+      $("categoryMsg").textContent = "";
+      showToast("Category added");
+      loadCategories();
+    } catch (err) { $("categoryMsg").textContent = err.message; }
+  });
+
+  $("catList").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-cat-delete]");
+    if (!btn || !confirm("Delete this category?")) return;
+    try {
+      await api(`/api/admin/categories/${btn.dataset.catDelete}`, { method: "DELETE" });
+      showToast("Category deleted");
+      loadCategories();
+    } catch (err) { showToast(err.message); }
+  });
 
   // ---- Products ----
-  function categoryLabel(id) {
-    const c = CATEGORIES.find(cat => cat.id === id);
-    return c ? c.label : id;
+  let productsCache = [];
+
+  async function loadProducts() {
+    await refreshCategories();
+    try {
+      productsCache = await api("/api/admin/products");
+      $("productRows").innerHTML = productsCache.map(p => `
+        <tr>
+          <td><div class="thumb" style="background:${escapeHtml(p.background)}">
+            ${p.image ? `<img src="${escapeHtml(p.image)}" alt="" onerror="this.remove()">` : ""}
+            <span>${escapeHtml(p.emoji)}</span></div></td>
+          <td><strong>${escapeHtml(p.name)}</strong></td>
+          <td><span class="chip">${escapeHtml(p.categoryLabel)}</span></td>
+          <td>${money(p.price)}</td>
+          <td><div class="row-actions">
+            <button class="icon-btn" data-edit="${p.id}" title="Edit">✏️</button>
+            <button class="icon-btn" data-delete="${p.id}" title="Delete">🗑</button>
+          </div></td>
+        </tr>`).join("") ||
+        '<tr><td colspan="5" class="muted">No products yet.</td></tr>';
+    } catch (err) { showToast(err.message); }
   }
 
-  function renderProducts() {
-    $("productRows").innerHTML = PRODUCTS.map(p => `
-      <tr>
-        <td><div class="thumb" style="background:${p.background}">
-          ${p.image ? `<img src="${p.image}" alt="" onerror="this.remove()">` : ""}
-          <span>${p.emoji}</span></div></td>
-        <td><strong>${p.name}</strong></td>
-        <td><span class="chip">${categoryLabel(p.category)}</span></td>
-        <td>$${Number(p.price).toFixed(2)}</td>
-        <td><div class="row-actions">
-          <button class="icon-btn" data-edit="${p.id}" title="Edit">✏️</button>
-          <button class="icon-btn" data-delete="${p.id}" title="Delete">🗑</button>
-        </div></td>
-      </tr>`).join("") ||
-      '<tr><td colspan="5" class="muted">No products yet.</td></tr>';
+  function fillCategorySelect(selectedId) {
+    $("pCategory").innerHTML = categoriesCache.map(c =>
+      `<option value="${c.id}" ${c.id === selectedId ? "selected" : ""}>${escapeHtml(c.label)}</option>`).join("");
   }
 
-  function fillCategorySelect(selected) {
-    $("pCategory").innerHTML = CATEGORIES.map(c =>
-      `<option value="${c.id}" ${c.id === selected ? "selected" : ""}>${c.label}</option>`).join("");
+  function setPreview(url) {
+    $("pImage").value = url || "";
+    $("pPreview").innerHTML = url
+      ? `<img src="${escapeHtml(url)}" alt="Preview">`
+      : "No image";
   }
 
   function openProductForm(product = null) {
     $("productMsg").textContent = "";
+    $("uploadStatus").textContent = "";
+    $("pFile").value = "";
     $("productFormTitle").textContent = product ? "Edit product" : "Add product";
     $("pId").value = product ? product.id : "";
     $("pName").value = product ? product.name : "";
     $("pPrice").value = product ? product.price : "";
     $("pEmoji").value = product ? product.emoji : "🧶";
-    $("pImage").value = product ? (product.image || "") : "";
-    $("pDesc").value = product ? product.description : "";
-    fillCategorySelect(product ? product.category : (CATEGORIES[0] && CATEGORIES[0].id));
+    $("pDesc").value = product ? (product.description || "") : "";
+    fillCategorySelect(product ? product.category_id : (categoriesCache[0] && categoriesCache[0].id));
+    setPreview(product ? product.image : "");
     $("productForm").classList.remove("hidden");
     $("productForm").scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -133,142 +253,78 @@ document.addEventListener("DOMContentLoaded", () => {
   function closeProductForm() {
     $("productForm").classList.add("hidden");
     $("productForm").reset();
+    setPreview("");
   }
 
   $("newProductBtn").addEventListener("click", () => {
-    if (CATEGORIES.length === 0) {
-      showToast("Add a category first");
-      return;
-    }
+    if (categoriesCache.length === 0) { showToast("Add a category first"); return; }
     openProductForm();
   });
   $("cancelProduct").addEventListener("click", closeProductForm);
 
-  $("productForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const name = $("pName").value.trim();
-    const price = parseFloat($("pPrice").value);
-    const category = $("pCategory").value;
-    const description = $("pDesc").value.trim();
-    const image = $("pImage").value.trim();
-    const emoji = $("pEmoji").value.trim() || "🧶";
+  // Upload the chosen image to the server right away
+  $("pFile").addEventListener("change", async () => {
+    const file = $("pFile").files[0];
+    if (!file) return;
+    $("uploadStatus").textContent = "Uploading...";
+    const form = new FormData();
+    form.append("image", file);
+    try {
+      const data = await api("/api/admin/upload", { method: "POST", body: form });
+      setPreview(data.url);
+      $("uploadStatus").textContent = "Image uploaded.";
+    } catch (err) {
+      $("uploadStatus").textContent = "";
+      $("productMsg").textContent = err.message;
+    }
+  });
 
-    if (!name || isNaN(price) || price < 0 || !category) {
+  $("productForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = {
+      name: $("pName").value.trim(),
+      price: parseFloat($("pPrice").value),
+      category_id: $("pCategory").value,
+      emoji: $("pEmoji").value.trim() || "🧶",
+      image: $("pImage").value.trim(),
+      description: $("pDesc").value.trim()
+    };
+    if (!body.name || isNaN(body.price) || body.price < 0 || !body.category_id) {
       $("productMsg").textContent = "Please enter a name, a valid price and a category.";
       return;
     }
-
     const id = $("pId").value;
-    if (id) {
-      const p = PRODUCTS.find(prod => prod.id === Number(id));
-      Object.assign(p, { name, price, category, description, image, emoji });
-      showToast("Product updated");
-    } else {
-      const newId = PRODUCTS.reduce((max, p) => Math.max(max, p.id), 0) + 1;
-      PRODUCTS.push({
-        id: newId, name, price, category, description, image, emoji,
-        background: "#dbeeff"
-      });
-      showToast("Product added");
-    }
-
-    saveStore();
-    closeProductForm();
-    renderAll();
+    try {
+      if (id) {
+        await api(`/api/admin/products/${id}`, { method: "PUT", body });
+        showToast("Product updated");
+      } else {
+        await api("/api/admin/products", { method: "POST", body });
+        showToast("Product added");
+      }
+      closeProductForm();
+      loadProducts();
+    } catch (err) { $("productMsg").textContent = err.message; }
   });
 
-  $("productRows").addEventListener("click", (e) => {
+  $("productRows").addEventListener("click", async (e) => {
     const editBtn = e.target.closest("[data-edit]");
     const delBtn = e.target.closest("[data-delete]");
     if (editBtn) {
-      const p = PRODUCTS.find(prod => prod.id === Number(editBtn.dataset.edit));
-      if (p) openProductForm(p);
+      const p = productsCache.find(x => x.id === Number(editBtn.dataset.edit));
+      if (p) openProductForm({ ...p, category_id: p.category_id, category: p.category_id });
     }
-    if (delBtn) {
-      const id = Number(delBtn.dataset.delete);
-      if (!confirm("Delete this product?")) return;
-      const idx = PRODUCTS.findIndex(p => p.id === id);
-      if (idx > -1) PRODUCTS.splice(idx, 1);
-      saveStore();
-      renderAll();
-      showToast("Product deleted");
+    if (delBtn && confirm("Delete this product?")) {
+      try {
+        await api(`/api/admin/products/${delBtn.dataset.delete}`, { method: "DELETE" });
+        showToast("Product deleted");
+        loadProducts();
+      } catch (err) { showToast(err.message); }
     }
   });
 
-  // ---- Categories ----
-  function renderCategories() {
-    $("catList").innerHTML = CATEGORIES.map(c => {
-      const count = PRODUCTS.filter(p => p.category === c.id).length;
-      return `
-        <li>
-          <span><strong>${c.label}</strong> <span class="muted">(${count} products)</span></span>
-          <button class="icon-btn" data-cat-delete="${c.id}" title="Delete">🗑</button>
-        </li>`;
-    }).join("") || '<li class="muted">No categories yet.</li>';
-  }
-
-  function slugify(text) {
-    return text.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 30);
-  }
-
-  $("categoryForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const label = $("cName").value.trim();
-    if (!label) {
-      $("categoryMsg").textContent = "Please enter a category name.";
-      return;
-    }
-    let id = slugify(label) || "cat" + Date.now();
-    if (CATEGORIES.some(c => c.id === id)) id += Date.now().toString().slice(-4);
-    CATEGORIES.push({ id, label });
-    saveStore();
-    $("cName").value = "";
-    $("categoryMsg").textContent = "";
-    renderAll();
-    showToast("Category added");
-  });
-
-  $("catList").addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-cat-delete]");
-    if (!btn) return;
-    const id = btn.dataset.catDelete;
-    const used = PRODUCTS.filter(p => p.category === id).length;
-    if (used > 0) {
-      showToast(`Cannot delete: ${used} product(s) use this category`);
-      return;
-    }
-    if (!confirm("Delete this category?")) return;
-    const idx = CATEGORIES.findIndex(c => c.id === id);
-    if (idx > -1) CATEGORIES.splice(idx, 1);
-    saveStore();
-    renderAll();
-    showToast("Category deleted");
-  });
-
-  // ---- Settings ----
-  $("exportBtn").addEventListener("click", () => {
-    const data = JSON.stringify({ products: PRODUCTS, categories: CATEGORIES }, null, 2);
-    const blob = new Blob([data], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "loop-of-love-backup.json";
-    a.click();
-    URL.revokeObjectURL(a.href);
-  });
-
-  $("resetBtn").addEventListener("click", () => {
-    if (!confirm("Reset all products and categories to the defaults?")) return;
-    localStorage.removeItem(STORE_KEY);
-    location.reload();
-  });
-
-  // Re-render everything from the current data
-  function renderAll() {
-    renderOverview();
-    renderProducts();
-    renderCategories();
-  }
-
-  // Keep the admin logged in for the browser session
-  if (sessionStorage.getItem(SESSION_KEY) === "1") showDashboard();
+  // Check if already logged in (session cookie)
+  api("/api/admin/me").then(data => {
+    if (data.loggedIn) showDashboard();
+  }).catch(() => {});
 });

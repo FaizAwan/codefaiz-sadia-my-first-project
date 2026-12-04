@@ -1,5 +1,6 @@
 // Product catalogue for Loop of Love.
-// Default data. The Super Admin panel can override it, saved in localStorage.
+// When the backend server is running, products come from the database (/api/catalog).
+// If the server is not reachable (for example in the live preview), the built-in list below is used.
 const SIZES = ["Small", "Medium", "Large"];
 const COLORS = [
   { name: "Red", hex: "#d64545" },
@@ -89,18 +90,21 @@ const DEFAULT_PRODUCTS = [
   }
 ];
 
-// Load the catalogue saved by the Super Admin, or use the defaults.
-const STORE_KEY = "loopOfLoveStore";
-function loadStore() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (saved && Array.isArray(saved.products) && Array.isArray(saved.categories)) {
-      return saved;
-    }
-  } catch (err) { /* ignore and use defaults */ }
-  return { products: DEFAULT_PRODUCTS, categories: DEFAULT_CATEGORIES };
-}
+// Mutable catalogue used by the shop. Filled from the API or the defaults.
+let CATEGORIES = DEFAULT_CATEGORIES;
+let PRODUCTS = DEFAULT_PRODUCTS;
 
-const store = loadStore();
-const PRODUCTS = store.products;
-const CATEGORIES = store.categories;
+// Try to load the catalogue from the backend. Resolves true if it worked.
+async function loadCatalog() {
+  try {
+    const res = await fetch("/api/catalog", { credentials: "same-origin" });
+    if (!res.ok) return false;
+    const data = await res.json();
+    if (Array.isArray(data.products) && data.products.length) {
+      PRODUCTS = data.products;
+      CATEGORIES = data.categories;
+      return true;
+    }
+  } catch (err) { /* server not running: keep defaults */ }
+  return false;
+}

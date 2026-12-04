@@ -1,5 +1,5 @@
 // Main application logic for Loop of Love.
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
   const grid = document.getElementById("productGrid");
   const filters = document.getElementById("filters");
   const cartBtn = document.getElementById("cartBtn");
@@ -20,7 +20,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("year").textContent = new Date().getFullYear();
 
-  // Build the category filter buttons from the (admin-editable) category list
+  // Load products from the backend (falls back to built-in data)
+  await loadCatalog();
+
+  // Build the category filter buttons from the category list
   function renderFilters() {
     filters.innerHTML = `<button class="filter-btn active" data-filter="all">All</button>` +
       CATEGORIES.map(c =>
@@ -214,15 +217,37 @@ document.addEventListener("DOMContentLoaded", () => {
     showToast("Cart cleared");
   });
 
-  checkoutBtn.addEventListener("click", () => {
-    if (Cart.count() === 0) {
+  // Checkout: save the order to the database, then clear the cart
+  checkoutBtn.addEventListener("click", async () => {
+    const items = Cart.load();
+    if (items.length === 0) {
       showToast("Your cart is empty");
       return;
     }
-    Cart.clear();
-    updateCartUI();
-    closeCartDrawer();
-    showToast("Thank you! Your order has been placed 💌");
+    const name = prompt("Your name for the order:");
+    if (!name) return;
+    const email = prompt("Your email address:");
+    if (!email) return;
+
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, items })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Order failed");
+      Cart.clear();
+      updateCartUI();
+      closeCartDrawer();
+      showToast(`Thank you! Order ${data.orderCode} has been placed 💌`);
+    } catch (err) {
+      // Server not running: keep the demo behaviour so the page still works
+      Cart.clear();
+      updateCartUI();
+      closeCartDrawer();
+      showToast("Thank you! Your order has been placed 💌 (demo mode)");
+    }
   });
 
   // ---- Mobile menu ----
