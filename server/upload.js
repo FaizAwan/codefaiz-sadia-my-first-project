@@ -22,8 +22,11 @@ const upload = multer({
   fileFilter: (req, file, cb) => {
     const allowed = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
     const ext = path.extname(file.originalname).toLowerCase();
-    if (allowed.includes(ext) && file.mimetype.startsWith("image/")) cb(null, true);
-    else cb(new Error("Only JPG, PNG, WEBP or GIF images are allowed."));
+    if (allowed.includes(ext) && file.mimetype.startsWith("image/")) {
+      cb(null, true);
+    } else {
+      cb(new Error("This file type is not allowed. Please choose a JPG, PNG, WEBP or GIF image."));
+    }
   }
 });
 
@@ -32,6 +35,9 @@ const router = express.Router();
 // POST /api/admin/upload  (form field name: "image")
 router.post("/", (req, res) => {
   upload.single("image")(req, res, (err) => {
+    if (err instanceof multer.MulterError && err.code === "LIMIT_FILE_SIZE") {
+      return res.status(400).json({ error: "Image is too large. The maximum size is 5 MB." });
+    }
     if (err) return res.status(400).json({ error: err.message });
     if (!req.file) return res.status(400).json({ error: "No image selected." });
     res.status(201).json({ url: "/uploads/" + req.file.filename });
