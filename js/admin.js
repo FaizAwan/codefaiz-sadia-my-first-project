@@ -40,6 +40,11 @@ document.addEventListener("DOMContentLoaded", () => {
     return String(s ?? "").replace(/[&<>"']/g, c =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   }
+  function formatSize(bytes) {
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+    return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+  }
 
   // ---- Login / logout ----
   function showLogin() {
@@ -75,11 +80,18 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // ---- Tabs ----
-  const titles = { overview: "Overview", orders: "Sales Orders", products: "Products", categories: "Categories" };
+  const titles = {
+    overview: "Overview",
+    orders: "Sales Orders",
+    products: "Products",
+    media: "Media Library",
+    categories: "Categories"
+  };
   const loaders = {
     overview: () => loadOverview(),
     orders: () => loadOrders(),
     products: () => loadProducts(),
+    media: () => loadMedia(),
     categories: () => loadCategories()
   };
 
@@ -156,6 +168,117 @@ document.addEventListener("DOMContentLoaded", () => {
   $("refreshOrders").addEventListener("click", () => {
     loadOrders();
     showToast("Orders refreshed");
+  });
+
+  // ---- Media library ----
+  let mediaCache = [];
+
+  async function loadMedia() {
+    try {
+      mediaCache = await api("/api/admin/upload");
+      $("mediaGrid").innerHTML = mediaCache.map(m => `
+        <figure class="media-item">
+          <img src="${escapeHtml(m.url)}" alt="${escapeHtml(m.name)}" loading="lazy">
+          <figcaption>
+            <span class="media-name" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</span>
+            <small class="muted">${formatSize(m.size)}</small>
+          </figcaption>
+          <div class="media-actions">
+            <button class="icon-btn" data-copy="${escapeHtml(m.url)}" title="Copy link">🔗</button>
+            <button class="icon-btn" data-media-delete="${escapeHtml(m.name)}" title="Delete">🗑</button>
+          </div>
+        </figure>`).join("") ||
+        '<p class="muted">No images yet. Upload some above.</p>';
+    } catch (err) { showToast(err.message); }
+  }
+
+  // Upload one or many files with a progress bar (XMLHttpRequest gives upload progress)
+  function uploadFiles(fileList) {
+    const files = Array.from(fileList).filter(f => f.type.startsWith("image/"));
+    if (files.length === 0) {
+      $("mediaMsg").textContent = "Please choose image files only.";
+      return;
+    }
+    const form = new FormData();
+    files.slice(0, 10).forEach(f => form.append("image", f));
+
+    const bar = $("uploadProgress");
+    const fill = $("progressBar");
+    bar.classList.remove("hidden");
+    fill.style.width = "0%";
+    $("mediaMsg").textContent = "Uploading " + files.length + " image(s)...";
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", API + "/api/admin/upload");
+    xhr.upload.addEventListener("progress", (e) => {
+      if (e.lengthComputable) fill.style.width = Math.round((e.loaded / e.total) * 100) + "%";
+    });
+    xhr.onload = () => {
+      bar.classList.add("hidden");
+      let data = {};
+      try { data = JSON.parse(xhr.responseText); } catch (e) { /* ignore */ }
+      if (xhr.status === 401) { showLogin(); return; }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        $("mediaMsg").textContent = "Uploaded " + data.files.length + " image(s) successfully.";
+        showToast("Upload complete");
+        loadMedia();
+      } else {
+        $("mediaMsg").textContent = data.error || "Upload failed.";
+      }
+    };
+    xhr.onerror = () => {
+      bar.classList.add("hidden");
+      $("mediaMsg").textContent = "Could not reach the server. Is npm start running?";
+    };
+    xhr.send(form);
+  }
+
+  const dropzone = $("dropzone");
+  const mediaInput = $("mediaFiles");
+
+  mediaInput.addEventListener("change", () => {
+    uploadFiles(mediaInput.files);
+    mediaInput.value = "";
+  });
+
+  ["dragenter", "dragover"].forEach(evt =>
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragging");
+    }));
+  ["dragleave", "drop"].forEach(evt =>
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragging");
+    }));
+  dropzone.addEventListener("drop", (e) => {
+    uploadFiles(e.dataTransfer.files);
+  });
+
+  $("refreshMedia").addEventListener("click", () => {
+    loadMedia();
+    showToast("Media refreshed");
+  });
+
+  $("mediaGrid").addEventListener("click", async (e) => {
+    const copyBtn = e.target.closest("[data-copy]");
+    const delBtn = e.target.closest("[data-media-delete]");
+    if (copyBtn) {
+      const link = location.origin + copyBtn.dataset.copy;
+      try {
+        await navigator.clipboard.writeText(link);
+        showToast("Image link copied");
+      } catch (err) {
+        showToast(link);
+      }
+    }
+    if (delBtn && confirm("Delete this image file? Products using it will show the emoji instead.")) {
+      try {
+        await api(`/api/admin/upload?name=${encodeURIComponent(delBtn.dataset.mediaDelete)}`, { method: "DELETE" });
+        showToast("Image deleted");
+        loadMedia();
+      } catch (err) { showToast(err.message); }
+    }
   });
 
   // ---- Categories ----

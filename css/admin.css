@@ -272,6 +272,7 @@ th { color: var(--blue-dark); font-size: 0.85rem; text-transform: uppercase; let
   border-radius: 8px;
   font-size: 0.85rem;
   width: auto;
+  margin-top: 6px;
 }
 .order-items { list-style: none; font-size: 0.88rem; color: var(--muted); }
 .order-items li { margin-bottom: 3px; }
@@ -314,6 +315,86 @@ th { color: var(--blue-dark); font-size: 0.85rem; text-transform: uppercase; let
   border-left: 4px solid var(--green);
 }
 
+/* Media library: dropzone */
+.dropzone {
+  border: 2px dashed var(--green);
+  border-radius: var(--radius);
+  background: var(--cream);
+  padding: 34px 20px;
+  text-align: center;
+  transition: background 0.2s, border-color 0.2s, transform 0.2s;
+  margin: 10px 0 16px;
+}
+.dropzone.dragging {
+  background: var(--green-light);
+  border-color: var(--blue);
+  transform: scale(1.01);
+}
+.dropzone p { margin: 4px 0; }
+.dz-icon { font-size: 2.4rem; margin-bottom: 6px; animation: bob 2s ease-in-out infinite; }
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+.dz-btn { cursor: pointer; margin-top: 6px; }
+
+/* Upload progress bar */
+.progress {
+  height: 10px;
+  background: var(--blue-light);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.progress-bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--blue), var(--green));
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+
+/* Media grid */
+.media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 16px;
+}
+.media-item {
+  background: var(--cream);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(31, 58, 54, 0.08);
+  display: flex;
+  flex-direction: column;
+  animation: rise 0.4s ease both;
+}
+.media-item img {
+  width: 100%;
+  height: 130px;
+  object-fit: cover;
+  display: block;
+}
+.media-item figcaption {
+  padding: 10px 12px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.media-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.media-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 8px 10px 12px;
+}
+
 /* Toast */
 .toast {
   position: fixed;
@@ -337,4 +418,5 @@ th { color: var(--blue-dark); font-size: 0.85rem; text-transform: uppercase; let
   .sidebar nav { grid-template-columns: repeat(2, 1fr); }
   .form-grid { grid-template-columns: 1fr; }
   .main { padding: 18px; }
+  .media-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 }
